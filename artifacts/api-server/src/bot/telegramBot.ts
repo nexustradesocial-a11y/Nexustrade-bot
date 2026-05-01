@@ -27,12 +27,33 @@ const conversationHistory = new Map<
 >();
 
 // Target groups to send daily broadcasts to
-const broadcastTargets: (string | number)[] = [];
+const broadcastTargets: (string | number)[] = [
+  "@solanashill",
+  "@solanatokensnew",
+  "@TrendingOnSolana",
+  "@solanagemdegencall",
+  "@SolanaMemeCryptoCoins",
+  "@solanarocketschat",
+  "@ShillSquadDefi",
+  "@solana",
+  "@chuckysdiscussion",
+  "@orbosFreeShill",
+  "@freecryptoshilling",
+  "@safeanalyzershill",
+  "@DEXTOOLSPUMPS",
+  "@icospeaksnews",
+  "@cryptoinnercircle",
+  "@winslowslounge",
+];
 
 if (process.env.BROADCAST_TARGETS) {
   try {
     const targets = JSON.parse(process.env.BROADCAST_TARGETS);
-    broadcastTargets.push(...targets);
+    for (const t of targets) {
+      if (!broadcastTargets.includes(t)) {
+        broadcastTargets.push(t);
+      }
+    }
   } catch {
     logger.warn("Failed to parse BROADCAST_TARGETS env var");
   }

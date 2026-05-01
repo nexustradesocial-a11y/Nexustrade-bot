@@ -25,14 +25,9 @@ const conversationHistory = new Map<
   { role: "user" | "assistant"; content: string }[]
 >();
 
-// Target groups to send daily broadcasts to (can be chat IDs or @usernames)
-const broadcastTargets: (string | number)[] = [
-  // Add your target group IDs or @usernames here
-  // Example: -1001234567890 or "@mygroup"
-  // These will be populated by the /addgroup command
-];
+// Target groups to send daily broadcasts to
+const broadcastTargets: (string | number)[] = [];
 
-// Persistent broadcast targets loaded from env
 if (process.env.BROADCAST_TARGETS) {
   try {
     const targets = JSON.parse(process.env.BROADCAST_TARGETS);
@@ -51,10 +46,8 @@ function getConversationHistory(chatId: number) {
 
 async function getAIResponse(chatId: number, userMessage: string): Promise<string> {
   const history = getConversationHistory(chatId);
-
   history.push({ role: "user", content: userMessage });
 
-  // Keep history to last 20 messages to avoid token overflow
   if (history.length > 20) {
     history.splice(0, history.length - 20);
   }
@@ -69,16 +62,17 @@ async function getAIResponse(chatId: number, userMessage: string): Promise<strin
       ],
     });
 
-    const reply = response.choices[0]?.message?.content ?? "Sorry, I couldn't generate a response. Please try again.";
+    const reply =
+      response.choices[0]?.message?.content ??
+      "Sorry, I could not generate a response. Please try again.";
     history.push({ role: "assistant", content: reply });
     return reply;
   } catch (err) {
     logger.error({ err }, "OpenAI request failed");
-    return "⚡ I'm having a moment — please try again shortly! For urgent queries, visit https://t.me/nexustrade100x";
+    return "I am having a moment — please try again shortly! For urgent queries, visit https://t.me/nexustrade100x";
   }
 }
 
-// Send a text message to a chat
 async function sendToChat(chatId: string | number, text: string) {
   try {
     await bot.sendMessage(chatId, text, { parse_mode: "Markdown" });
@@ -88,7 +82,6 @@ async function sendToChat(chatId: string | number, text: string) {
   }
 }
 
-// Send a photo with optional caption
 async function sendPhotoToChat(
   chatId: string | number,
   photoUrl: string,
@@ -105,7 +98,6 @@ async function sendPhotoToChat(
   }
 }
 
-// Send a video with optional caption
 async function sendVideoToChat(
   chatId: string | number,
   videoUrl: string,
@@ -122,7 +114,6 @@ async function sendVideoToChat(
   }
 }
 
-// Broadcast to all target groups
 async function broadcastToAllGroups(
   text: string,
   mediaUrl?: string,
@@ -132,7 +123,6 @@ async function broadcastToAllGroups(
     logger.info("No broadcast targets configured");
     return;
   }
-
   for (const target of broadcastTargets) {
     if (mediaUrl && mediaType === "photo") {
       await sendPhotoToChat(target, mediaUrl, text);
@@ -144,19 +134,16 @@ async function broadcastToAllGroups(
   }
 }
 
-// Daily message rotation index
 let dailyMessageIndex = 0;
 
 function scheduleDailyBroadcast() {
-  // Send a daily message every day at 10:00 AM UTC
   cron.schedule("0 10 * * *", async () => {
     const message = DAILY_MESSAGES[dailyMessageIndex % DAILY_MESSAGES.length];
     dailyMessageIndex++;
-    logger.info({ title: message.title }, "Sending scheduled daily broadcast");
+    logger.info({ title: message.title }, "Sending scheduled morning broadcast");
     await broadcastToAllGroups(message.text);
   });
 
-  // Also send a second daily message at 6:00 PM UTC
   cron.schedule("0 18 * * *", async () => {
     const message = DAILY_MESSAGES[dailyMessageIndex % DAILY_MESSAGES.length];
     dailyMessageIndex++;
@@ -167,58 +154,191 @@ function scheduleDailyBroadcast() {
   logger.info("Daily broadcast scheduler started (10:00 AM & 6:00 PM UTC)");
 }
 
-// /start command
+// ─── USER COMMANDS ────────────────────────────────────────────────────────────
+
 bot.onText(/\/start/, async (msg) => {
   const chatId = msg.chat.id;
   const firstName = msg.from?.first_name ?? "there";
-  await bot.sendMessage(
-    chatId,
-    `🤖⚡ *Welcome to Nexus Trade Bot, ${firstName}!*\n\nI'm your 24/7 autonomous trading assistant. Ask me anything about:\n\n• How Nexus Trade works\n• Subscription plans\n• Deposits & withdrawals\n• Signal engine & strategies\n• Risk management\n\nJust send me your question and I'll answer instantly!\n\n📲 Official Links:\n🔗 Telegram: https://t.me/nexustrade100x\n🐦 X: https://x.com/NexusTrade100x\n🎵 TikTok: https://www.tiktok.com/@nexus.trade4`,
-    { parse_mode: "Markdown" }
-  );
+  const text =
+    `\u{1F916}\u26A1 *Welcome to Nexus Trade Bot, ${firstName}!*\n\n` +
+    `I'm your 24/7 AI community assistant for *Nexus Trade* — the autonomous Solana trading bot powered by the *NEXUS ecosystem token*.\n\n` +
+    `Ask me anything about:\n` +
+    `\u2022 How the trading bot works\n` +
+    `\u2022 The NEXUS token & ecosystem\n` +
+    `\u2022 Subscription plans & pricing\n` +
+    `\u2022 Deposits, withdrawals & wallets\n` +
+    `\u2022 Signal engine & strategy settings\n` +
+    `\u2022 Risk management & fees\n` +
+    `\u2022 The live dashboard\n\n` +
+    `Just type your question and I'll answer instantly! \u{1F4AC}\n\n` +
+    `\u{1F4F2} *Official Links:*\n` +
+    `\u{1F517} Telegram: https://t.me/nexustrade100x\n` +
+    `\u{1F426} X: https://x.com/NexusTrade100x\n` +
+    `\u{1F3B5} TikTok: https://www.tiktok.com/@nexus.trade4`;
+  await bot.sendMessage(chatId, text, { parse_mode: "Markdown" });
 });
 
-// /help command
 bot.onText(/\/help/, async (msg) => {
   const chatId = msg.chat.id;
-  await bot.sendMessage(
-    chatId,
-    `📋 *Nexus Trade Bot — Commands*\n\n/start — Welcome message\n/help — Show this menu\n/plans — View subscription plans\n/links — Official Nexus Trade links\n/about — About Nexus Trade\n\n💬 Or just ask me any question in plain text!`,
-    { parse_mode: "Markdown" }
-  );
+  const text =
+    `\u{1F4CB} *Nexus Trade Bot \u2014 Commands*\n\n` +
+    `/start \u2014 Welcome message\n` +
+    `/help \u2014 Show this menu\n` +
+    `/about \u2014 About Nexus Trade\n` +
+    `/token \u2014 About the NEXUS token\n` +
+    `/plans \u2014 Subscription plans & pricing\n` +
+    `/signal \u2014 How the signal engine works\n` +
+    `/wallet \u2014 Wallet system & security\n` +
+    `/fees \u2014 Fee structure\n` +
+    `/settings \u2014 Strategy settings & ranges\n` +
+    `/links \u2014 Official links\n\n` +
+    `\u{1F4AC} Or just ask me anything in plain text!`;
+  await bot.sendMessage(chatId, text, { parse_mode: "Markdown" });
 });
 
-// /plans command
-bot.onText(/\/plans/, async (msg) => {
-  const chatId = msg.chat.id;
-  await bot.sendMessage(
-    chatId,
-    `📊 *NEXUS TRADE — SUBSCRIPTION PLANS*\n\n⚡ *Starter* — 0.05 SOL/month\n🔥 *Pro* — 0.20 SOL/month\n👑 *Elite* — 0.50 SOL/month\n\nUpgrade anytime. No lock-in. Just results.\n\nLock your tier before launch 🚀\n🔗 https://t.me/nexustrade100x`,
-    { parse_mode: "Markdown" }
-  );
-});
-
-// /links command
-bot.onText(/\/links/, async (msg) => {
-  const chatId = msg.chat.id;
-  await bot.sendMessage(
-    chatId,
-    `🌐 *Official Nexus Trade Links*\n\n📲 Telegram: https://t.me/nexustrade100x\n🐦 X (Twitter): https://x.com/NexusTrade100x\n🎵 TikTok: https://www.tiktok.com/@nexus.trade4\n\nFollow us everywhere to stay ahead! 🚀`,
-    { parse_mode: "Markdown" }
-  );
-});
-
-// /about command
 bot.onText(/\/about/, async (msg) => {
   const chatId = msg.chat.id;
-  await bot.sendMessage(
-    chatId,
-    `🤖 *About Nexus Trade*\n\nNexus Trade is a 24/7 autonomous Solana trading bot. Set it, fund it, and let it trade while you sleep.\n\n✅ Runs on Solana mainnet\n✅ EMA, RSI & volume signal engine\n✅ Dedicated wallet per user\n✅ 0.25% fee on profitable trades only\n✅ Customizable stop loss & take profit\n✅ Launch coming very soon!\n\n🚀 Be early. Be first.`,
-    { parse_mode: "Markdown" }
-  );
+  const text =
+    `\u{1F916} *About Nexus Trade*\n\n` +
+    `Nexus Trade is a *24/7 autonomous Solana trading bot*. Set it, fund it, and let it trade while you sleep.\n\n` +
+    `\u2705 Runs 24/7 on a live backend server\n` +
+    `\u2705 Trades continue even when your phone is off\n` +
+    `\u2705 Multi-factor signal engine (EMA, RSI, Volume)\n` +
+    `\u2705 Swaps routed through Jupiter V6\n` +
+    `\u2705 Dedicated encrypted wallet per user\n` +
+    `\u2705 0.25% fee on profitable trades only\n` +
+    `\u2705 Customisable risk & strategy controls\n` +
+    `\u2705 Live dashboard with charts, P&L & trade history\n` +
+    `\u2705 NEXUS token \u2014 the backbone of the ecosystem\n\n` +
+    `\u{1F680} Launching soon. Be first.\n` +
+    `\u{1F517} https://t.me/nexustrade100x`;
+  await bot.sendMessage(chatId, text, { parse_mode: "Markdown" });
 });
 
-// Admin: /addgroup — add a group to broadcast targets
+bot.onText(/\/token/, async (msg) => {
+  const chatId = msg.chat.id;
+  const text =
+    `\u{1FA99} *NEXUS TOKEN*\n\n` +
+    `NEXUS is the official ecosystem token for Nexus Trade \u2014 built specifically for and tied to the Nexus ecosystem.\n\n` +
+    `*Purpose:*\n` +
+    `The token supports the entire ecosystem \u2014 the platform, its launch, and future development. It is directly connected to platform activity, not an independent speculative asset.\n\n` +
+    `*Positioning:*\n` +
+    `NEXUS is the backbone of the broader Nexus ecosystem. The trading bot, dashboard, subscriptions, wallets, and all related tools form the ecosystem around it.\n\n` +
+    `*Relationship to the Bot:*\n` +
+    `The bot infrastructure \u2014 wallet generation, subscriptions, automated trading, user management \u2014 is the ecosystem the NEXUS token is built to support. The token's value proposition is tied to the activity and growth of that ecosystem.\n\n` +
+    `\u{1F680} One platform. One token. One mission.\n` +
+    `\u{1F517} https://t.me/nexustrade100x\n` +
+    `\u{1F426} https://x.com/NexusTrade100x`;
+  await bot.sendMessage(chatId, text, { parse_mode: "Markdown" });
+});
+
+bot.onText(/\/plans/, async (msg) => {
+  const chatId = msg.chat.id;
+  const text =
+    `\u{1F4CA} *NEXUS TRADE \u2014 SUBSCRIPTION PLANS*\n\n` +
+    `Three tiers. One goal \u2014 profits.\n\n` +
+    `\u26A1 *Starter* \u2014 0.05 SOL/month\n` +
+    `\u2022 Max balance: 500 USDC\n` +
+    `\u2022 Pair: SOL/USDC\n\n` +
+    `\u{1F525} *Pro* \u2014 0.20 SOL/month\n` +
+    `\u2022 Max balance: 5,000 USDC\n` +
+    `\u2022 Pair: SOL/USDC\n\n` +
+    `\u{1F451} *Elite* \u2014 0.50 SOL/month\n` +
+    `\u2022 Max balance: Unlimited\n` +
+    `\u2022 Pair: SOL/USDC\n\n` +
+    `Upgrade anytime. No lock-in. Just results.\n\n` +
+    `*How to activate:* Pay in SOL or USDC, paste your transaction signature in the dashboard \u2014 activated instantly for 30 days.\n\n` +
+    `Lock your tier before launch \u{1F680}\n` +
+    `\u{1F517} https://t.me/nexustrade100x`;
+  await bot.sendMessage(chatId, text, { parse_mode: "Markdown" });
+});
+
+bot.onText(/\/signal/, async (msg) => {
+  const chatId = msg.chat.id;
+  const text =
+    `\u{1F4C8} *THE NEXUS TRADE SIGNAL ENGINE*\n\n` +
+    `Trades fire using a *multi-factor scoring model* \u2014 a trade only executes when the combined score hits your Signal Strength setting (default 4, range 2\u20138).\n\n` +
+    `*Buy Signal Scoring:*\n` +
+    `\u2022 EMA 9 crosses above EMA 21 \u2192 +3 pts\n` +
+    `\u2022 RSI drops below oversold threshold \u2192 +2 pts\n` +
+    `\u2022 Volume spikes above 1.4\u00D7 10-period avg \u2192 +1 pt\n\n` +
+    `*Sell Signal Scoring:*\n` +
+    `\u2022 EMA 9 crosses below EMA 21 \u2192 +3 pts\n` +
+    `\u2022 RSI rises above overbought threshold \u2192 +2 pts\n\n` +
+    `*Exit Conditions (checked every 2 seconds):*\n` +
+    `\u2022 Stop loss hit \u2192 immediate auto-sell \u26A1\n` +
+    `\u2022 Take profit hit \u2192 immediate auto-sell \u26A1\n` +
+    `\u2022 Sell signal fires on open position \u2192 auto-sell\n\n` +
+    `*Bullish Hold Strategy:* Optionally hold a portion of position if signals remain bullish \u2014 capture more upside on strong trends.\n\n` +
+    `All swaps routed through *Jupiter V6* for best price across Solana DEXs.\n` +
+    `\u{1F517} https://t.me/nexustrade100x`;
+  await bot.sendMessage(chatId, text, { parse_mode: "Markdown" });
+});
+
+bot.onText(/\/wallet/, async (msg) => {
+  const chatId = msg.chat.id;
+  const text =
+    `\u{1F510} *NEXUS TRADE \u2014 WALLET SYSTEM*\n\n` +
+    `*Dedicated Bot Wallet:*\n` +
+    `Every user gets a unique Solana wallet on signup \u2014 entirely separate from your personal wallet. The bot only ever trades from this dedicated wallet.\n\n` +
+    `*Security:*\n` +
+    `Your private key is encrypted and stored securely on the backend server. You never see or handle the raw key \u2014 the server signs transactions on your behalf 24/7.\n\n` +
+    `*Deposits:*\n` +
+    `Send SOL or USDC to your unique wallet address. The dashboard shows your address and a QR code for easy mobile deposits.\n\n` +
+    `*Withdrawals:*\n` +
+    `Request a withdrawal back to your main wallet anytime through the dashboard. Goes through an approval step before execution.\n\n` +
+    `*On Subscription Expiry:*\n` +
+    `The bot automatically converts open SOL holdings to USDC \u2014 so your funds sit safely in a stable asset while paused.\n\n` +
+    `*Supported Wallets:*\n` +
+    `Phantom, Solflare, Backpack, Coinbase Wallet, WalletConnect\n\n` +
+    `Your connected personal wallet is used only for subscription payment and receiving withdrawals \u2014 never for trading.\n` +
+    `\u{1F517} https://t.me/nexustrade100x`;
+  await bot.sendMessage(chatId, text, { parse_mode: "Markdown" });
+});
+
+bot.onText(/\/fees/, async (msg) => {
+  const chatId = msg.chat.id;
+  const text =
+    `\u{1F4B0} *NEXUS TRADE \u2014 FEE STRUCTURE*\n\n` +
+    `*Platform Fee:* 0.25% on profitable trades only.\n\n` +
+    `That's it. No hidden fees. No surprises.\n\n` +
+    `\u2705 Trade loses \u2192 zero platform fee taken\n` +
+    `\u2705 Trade profits \u2192 0.25% collected\n` +
+    `\u2705 No extra monthly fees beyond your subscription\n\n` +
+    `We only earn when you earn. \u{1F91D}\n\n` +
+    `\u{1F517} https://t.me/nexustrade100x`;
+  await bot.sendMessage(chatId, text, { parse_mode: "Markdown" });
+});
+
+bot.onText(/\/settings/, async (msg) => {
+  const chatId = msg.chat.id;
+  const text =
+    `\u2699\uFE0F *NEXUS TRADE \u2014 STRATEGY SETTINGS*\n\n` +
+    `All settings are adjustable within safe ranges from your dashboard:\n\n` +
+    `RSI Oversold \u2014 Default: 30 | Range: 15\u201345\n` +
+    `RSI Overbought \u2014 Default: 70 | Range: 55\u201385\n` +
+    `Trade Size \u2014 Default: 15% | Range: 5\u201350%\n` +
+    `Signal Strength \u2014 Default: 4 | Range: 2\u20138\n` +
+    `Stop Loss \u2014 Default: 2.5% | Range: 0.5\u201310%\n` +
+    `Take Profit \u2014 Default: 5.0% | Range: 1\u201325%\n\n` +
+    `Range limits prevent dangerously aggressive settings. The 0.5% stop loss floor ensures the bot always protects against catastrophic single-trade losses. The 50% trade size cap means the bot never goes all-in on a single signal.\n\n` +
+    `\u{1F517} https://t.me/nexustrade100x`;
+  await bot.sendMessage(chatId, text, { parse_mode: "Markdown" });
+});
+
+bot.onText(/\/links/, async (msg) => {
+  const chatId = msg.chat.id;
+  const text =
+    `\u{1F310} *Official Nexus Trade Links*\n\n` +
+    `\u{1F4F2} Telegram: https://t.me/nexustrade100x\n` +
+    `\u{1F426} X (Twitter): https://x.com/NexusTrade100x\n` +
+    `\u{1F3B5} TikTok: https://www.tiktok.com/@nexus.trade4\n\n` +
+    `Follow us everywhere to stay ahead of the launch! \u{1F680}`;
+  await bot.sendMessage(chatId, text, { parse_mode: "Markdown" });
+});
+
+// ─── ADMIN COMMANDS ───────────────────────────────────────────────────────────
+
 bot.onText(/\/addgroup (.+)/, async (msg, match) => {
   const chatId = msg.chat.id;
   const groupId = match?.[1]?.trim();
@@ -229,25 +349,38 @@ bot.onText(/\/addgroup (.+)/, async (msg, match) => {
   const target = isNaN(Number(groupId)) ? groupId : Number(groupId);
   if (!broadcastTargets.includes(target)) {
     broadcastTargets.push(target);
-    await bot.sendMessage(chatId, `✅ Group \`${groupId}\` added to broadcast targets.\n\nTotal targets: ${broadcastTargets.length}`, { parse_mode: "Markdown" });
+    await bot.sendMessage(
+      chatId,
+      `\u2705 Group \`${groupId}\` added to broadcast targets.\n\nTotal targets: ${broadcastTargets.length}`,
+      { parse_mode: "Markdown" }
+    );
     logger.info({ target }, "Broadcast target added");
   } else {
-    await bot.sendMessage(chatId, `⚠️ Group \`${groupId}\` is already in the broadcast list.`, { parse_mode: "Markdown" });
+    await bot.sendMessage(
+      chatId,
+      `\u26A0\uFE0F Group \`${groupId}\` is already in the broadcast list.`,
+      { parse_mode: "Markdown" }
+    );
   }
 });
 
-// Admin: /listgroups — list all broadcast targets
 bot.onText(/\/listgroups/, async (msg) => {
   const chatId = msg.chat.id;
   if (broadcastTargets.length === 0) {
-    await bot.sendMessage(chatId, "No broadcast targets configured yet.\n\nUse /addgroup <group_id> to add one.");
+    await bot.sendMessage(
+      chatId,
+      "No broadcast targets configured yet.\n\nUse /addgroup <group_id> to add one."
+    );
     return;
   }
   const list = broadcastTargets.map((t, i) => `${i + 1}. \`${t}\``).join("\n");
-  await bot.sendMessage(chatId, `📋 *Broadcast Targets (${broadcastTargets.length}):*\n\n${list}`, { parse_mode: "Markdown" });
+  await bot.sendMessage(
+    chatId,
+    `\u{1F4CB} *Broadcast Targets (${broadcastTargets.length}):*\n\n${list}`,
+    { parse_mode: "Markdown" }
+  );
 });
 
-// Admin: /broadcast — manually trigger a broadcast
 bot.onText(/\/broadcast (.+)/, async (msg, match) => {
   const chatId = msg.chat.id;
   const text = match?.[1]?.trim();
@@ -256,66 +389,59 @@ bot.onText(/\/broadcast (.+)/, async (msg, match) => {
     return;
   }
   if (broadcastTargets.length === 0) {
-    await bot.sendMessage(chatId, "⚠️ No broadcast targets set. Use /addgroup first.");
+    await bot.sendMessage(chatId, "\u26A0\uFE0F No broadcast targets set. Use /addgroup first.");
     return;
   }
-  await bot.sendMessage(chatId, `📣 Sending broadcast to ${broadcastTargets.length} group(s)...`);
+  await bot.sendMessage(chatId, `\u{1F4E3} Sending broadcast to ${broadcastTargets.length} group(s)...`);
   await broadcastToAllGroups(text);
-  await bot.sendMessage(chatId, "✅ Broadcast sent!");
+  await bot.sendMessage(chatId, "\u2705 Broadcast sent!");
 });
 
-// Admin: /sendphoto — broadcast a photo with caption
 bot.onText(/\/sendphoto (.+)/, async (msg, match) => {
   const chatId = msg.chat.id;
   const parts = match?.[1]?.trim().split(" ");
   const photoUrl = parts?.[0];
   const caption = parts?.slice(1).join(" ");
-
   if (!photoUrl) {
     await bot.sendMessage(chatId, "Usage: /sendphoto <image_url> <optional caption>");
     return;
   }
   if (broadcastTargets.length === 0) {
-    await bot.sendMessage(chatId, "⚠️ No broadcast targets set. Use /addgroup first.");
+    await bot.sendMessage(chatId, "\u26A0\uFE0F No broadcast targets set. Use /addgroup first.");
     return;
   }
-  await bot.sendMessage(chatId, `📸 Sending photo to ${broadcastTargets.length} group(s)...`);
+  await bot.sendMessage(chatId, `\u{1F4F8} Sending photo to ${broadcastTargets.length} group(s)...`);
   await broadcastToAllGroups(caption ?? "", photoUrl, "photo");
-  await bot.sendMessage(chatId, "✅ Photo broadcast sent!");
+  await bot.sendMessage(chatId, "\u2705 Photo broadcast sent!");
 });
 
-// Admin: /sendvideo — broadcast a video with caption
 bot.onText(/\/sendvideo (.+)/, async (msg, match) => {
   const chatId = msg.chat.id;
   const parts = match?.[1]?.trim().split(" ");
   const videoUrl = parts?.[0];
   const caption = parts?.slice(1).join(" ");
-
   if (!videoUrl) {
     await bot.sendMessage(chatId, "Usage: /sendvideo <video_url> <optional caption>");
     return;
   }
   if (broadcastTargets.length === 0) {
-    await bot.sendMessage(chatId, "⚠️ No broadcast targets set. Use /addgroup first.");
+    await bot.sendMessage(chatId, "\u26A0\uFE0F No broadcast targets set. Use /addgroup first.");
     return;
   }
-  await bot.sendMessage(chatId, `🎬 Sending video to ${broadcastTargets.length} group(s)...`);
+  await bot.sendMessage(chatId, `\u{1F3AC} Sending video to ${broadcastTargets.length} group(s)...`);
   await broadcastToAllGroups(caption ?? "", videoUrl, "video");
-  await bot.sendMessage(chatId, "✅ Video broadcast sent!");
+  await bot.sendMessage(chatId, "\u2705 Video broadcast sent!");
 });
 
-// Handle all other text messages with AI
+// ─── AI FALLBACK — handle all non-command text ────────────────────────────────
+
 bot.on("message", async (msg) => {
   if (!msg.text) return;
   if (msg.text.startsWith("/")) return;
 
   const chatId = msg.chat.id;
-
-  // Show typing indicator
   await bot.sendChatAction(chatId, "typing");
-
   const response = await getAIResponse(chatId, msg.text);
-
   await bot.sendMessage(chatId, response, {
     parse_mode: "Markdown",
     reply_to_message_id: msg.message_id,

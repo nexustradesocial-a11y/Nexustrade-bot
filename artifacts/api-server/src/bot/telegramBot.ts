@@ -598,6 +598,9 @@ bot.onText(/\/postx (.+)/, async (msg, match) => {
 
 // ─── ANTI-SPAM PROTECTION ─────────────────────────────────────────────────────
 
+// Official NEXUS token contract address — always allowed
+const NEXUS_TOKEN_ADDRESS = "HUXEjHuMXQJKr3vjG4TTLH5FRuRdVJhUhQ8r3rPmpump";
+
 // Whitelisted domains that are always allowed
 const ALLOWED_DOMAINS = [
   "t.me/nexustrade100x",
@@ -606,6 +609,9 @@ const ALLOWED_DOMAINS = [
   "tiktok.com/@nexus.trade4",
   "nexustrade",
 ];
+
+// Solana contract address pattern (base58, 32–44 chars)
+const SOLANA_ADDRESS_REGEX = /[1-9A-HJ-NP-Za-km-z]{32,44}/g;
 
 // Patterns that trigger spam detection
 const SPAM_PATTERNS = [
@@ -623,10 +629,18 @@ const SPAM_PATTERNS = [
 // Track warned users per chat to escalate on repeat offences
 const warnedUsers = new Map<string, number>(); // key: `${chatId}:${userId}`
 
+function containsForeignContractAddress(text: string): boolean {
+  const matches = text.match(SOLANA_ADDRESS_REGEX) ?? [];
+  // If any detected address is NOT the NEXUS token address, it's foreign
+  return matches.some((addr) => addr !== NEXUS_TOKEN_ADDRESS);
+}
+
 function isSpam(text: string): boolean {
   const lower = text.toLowerCase();
   // Allow if contains any whitelisted domain
   if (ALLOWED_DOMAINS.some((d) => lower.includes(d.toLowerCase()))) return false;
+  // Block foreign contract addresses
+  if (containsForeignContractAddress(text)) return true;
   return SPAM_PATTERNS.some((pattern) => pattern.test(text));
 }
 
@@ -641,6 +655,7 @@ bot.on("message", async (msg) => {
   const userId = msg.from.id;
   const userName = msg.from.first_name ?? "User";
 
+  const isForeignCA = containsForeignContractAddress(text);
   if (!isSpam(text)) return;
 
   // Check if sender is an admin — never delete admin messages
@@ -667,9 +682,12 @@ bot.on("message", async (msg) => {
   warnedUsers.set(key, warnings);
 
   if (warnings === 1) {
+    const reason = isForeignCA
+      ? `Only the official NEXUS token contract address is permitted here.\n\n\`${NEXUS_TOKEN_ADDRESS}\``
+      : `Promotions, shill links, and spam from other projects are not allowed.`;
     const warn =
       `\u26A0\uFE0F *${userName}*, your message was removed.\n\n` +
-      `This community is for *Nexus Trade* discussion only. Promotions, shill links, and spam from other projects are not allowed.\n\n` +
+      `This community is for *Nexus Trade* discussion only. ${reason}\n\n` +
       `_Strike 1 of 2 — a second violation may result in removal._`;
     const warnMsg = await bot.sendMessage(chatId, warn, { parse_mode: "Markdown" });
     // Auto-delete the warning after 30 seconds to keep chat clean

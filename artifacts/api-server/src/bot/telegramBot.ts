@@ -527,6 +527,41 @@ bot.onText(/\/postx (.+)/, async (msg, match) => {
   }
 });
 
+// ─── NEW MEMBER GREETING ──────────────────────────────────────────────────────
+
+bot.on("message", async (msg) => {
+  if (!msg.new_chat_members || msg.new_chat_members.length === 0) return;
+
+  const chatId = msg.chat.id;
+
+  for (const member of msg.new_chat_members) {
+    if (member.is_bot) continue;
+
+    const name = member.first_name ?? "friend";
+    const username = member.username ? ` (@${member.username})` : "";
+
+    const greeting =
+      `\u{1F916}\u26A1 *Welcome, ${name}${username}!*\n\n` +
+      `You've just joined the *Nexus Trade* community — home of the 24/7 autonomous Solana trading bot.\n\n` +
+      `Here's what you need to know:\n\n` +
+      `\u{1FA99} *NEXUS Token* — the backbone of our entire ecosystem\n` +
+      `\u{1F916} *Trading Bot* — runs 24/7, even when your phone is off\n` +
+      `\u{1F4CA} *Signal Engine* — EMA, RSI & volume-based precision signals\n` +
+      `\u{1F510} *Your Wallet* — dedicated Solana wallet, fully encrypted\n` +
+      `\u{1F4B0} *Fee* — just 0.25% on profitable trades only\n\n` +
+      `\u{1F4CB} *Subscription Plans:*\n` +
+      `\u26A1 Starter — 0.05 SOL/month\n` +
+      `\u{1F525} Pro — 0.20 SOL/month\n` +
+      `\u{1F451} Elite — 0.50 SOL/month\n\n` +
+      `Ask me anything — I'm here 24/7! \u{1F4AC}\n\n` +
+      `\u{1F517} https://t.me/nexustrade100x\n` +
+      `\u{1F426} https://x.com/NexusTrade100x\n` +
+      `\u{1F3B5} https://www.tiktok.com/@nexus.trade4`;
+
+    await bot.sendMessage(chatId, greeting, { parse_mode: "Markdown" });
+  }
+});
+
 // ─── AI FALLBACK — handle all non-command text ────────────────────────────────
 
 bot.on("message", async (msg) => {

@@ -95,12 +95,21 @@ async function getAIResponse(chatId: number, userMessage: string): Promise<strin
   }
 }
 
-async function sendToChat(chatId: string | number, text: string) {
+interface BroadcastResult {
+  target: string | number;
+  success: boolean;
+  error?: string;
+}
+
+async function sendToChat(chatId: string | number, text: string): Promise<BroadcastResult> {
   try {
     await bot.sendMessage(chatId, text, { parse_mode: "Markdown" });
     logger.info({ chatId }, "Broadcast message sent");
-  } catch (err) {
+    return { target: chatId, success: true };
+  } catch (err: any) {
+    const error = err?.response?.body?.description ?? err?.message ?? "Unknown error";
     logger.error({ err, chatId }, "Failed to send broadcast message");
+    return { target: chatId, success: false, error };
   }
 }
 
@@ -108,15 +117,15 @@ async function sendPhotoToChat(
   chatId: string | number,
   photoUrl: string,
   caption?: string
-) {
+): Promise<BroadcastResult> {
   try {
-    await bot.sendPhoto(chatId, photoUrl, {
-      caption,
-      parse_mode: "Markdown",
-    });
+    await bot.sendPhoto(chatId, photoUrl, { caption, parse_mode: "Markdown" });
     logger.info({ chatId }, "Broadcast photo sent");
-  } catch (err) {
+    return { target: chatId, success: true };
+  } catch (err: any) {
+    const error = err?.response?.body?.description ?? err?.message ?? "Unknown error";
     logger.error({ err, chatId }, "Failed to send broadcast photo");
+    return { target: chatId, success: false, error };
   }
 }
 
@@ -124,15 +133,15 @@ async function sendVideoToChat(
   chatId: string | number,
   videoUrl: string,
   caption?: string
-) {
+): Promise<BroadcastResult> {
   try {
-    await bot.sendVideo(chatId, videoUrl, {
-      caption,
-      parse_mode: "Markdown",
-    });
+    await bot.sendVideo(chatId, videoUrl, { caption, parse_mode: "Markdown" });
     logger.info({ chatId }, "Broadcast video sent");
-  } catch (err) {
+    return { target: chatId, success: true };
+  } catch (err: any) {
+    const error = err?.response?.body?.description ?? err?.message ?? "Unknown error";
     logger.error({ err, chatId }, "Failed to send broadcast video");
+    return { target: chatId, success: false, error };
   }
 }
 
@@ -141,45 +150,75 @@ async function broadcastToAllGroups(
   mediaUrl?: string,
   mediaType?: "photo" | "video",
   skipX = false
-) {
+): Promise<BroadcastResult[]> {
+  const results: BroadcastResult[] = [];
+
   // Post to Telegram groups
-  if (broadcastTargets.length === 0) {
-    logger.info("No Telegram broadcast targets configured");
-  } else {
-    for (const target of broadcastTargets) {
-      if (mediaUrl && mediaType === "photo") {
-        await sendPhotoToChat(target, mediaUrl, text);
-      } else if (mediaUrl && mediaType === "video") {
-        await sendVideoToChat(target, mediaUrl, text);
-      } else {
-        await sendToChat(target, text);
-      }
+  for (const target of broadcastTargets) {
+    let result: BroadcastResult;
+    if (mediaUrl && mediaType === "photo") {
+      result = await sendPhotoToChat(target, mediaUrl, text);
+    } else if (mediaUrl && mediaType === "video") {
+      result = await sendVideoToChat(target, mediaUrl, text);
+    } else {
+      result = await sendToChat(target, text);
     }
+    results.push(result);
   }
 
-  // Post to X as well (text only, no media URLs needed)
+  // Post to X
   if (!skipX && isXEnabled()) {
-    await postToX(text);
+    const xSuccess = await postToX(text);
+    results.push({ target: "X (@NexusTrade100x)", success: xSuccess });
   }
+
+  return results;
+}
+
+function formatBroadcastSummary(results: BroadcastResult[]): string {
+  const succeeded = results.filter((r) => r.success);
+  const failed = results.filter((r) => !r.success);
+
+  let summary = `\u{1F4CA} *Broadcast Summary*\n\n`;
+  summary += `\u2705 Delivered: ${succeeded.length}\n`;
+  summary += `\u274C Failed: ${failed.length}\n`;
+  summary += `\u{1F4E8} Total: ${results.length}\n`;
+
+  if (failed.length > 0) {
+    summary += `\n*Failed targets (add the bot to these):*\n`;
+    for (const f of failed) {
+      summary += `\u2022 \`${f.target}\`\n`;
+    }
+    summary += `\n_Add the bot as an admin in each failed group and try again._`;
+  }
+
+  return summary;
 }
 
 let dailyMessageIndex = 0;
 
+// Store admin chat ID for delivery reports (set when admin uses /start or /broadcast)
+let adminChatId: number | null = null;
+
+async function runScheduledBroadcast(label: string) {
+  const message = DAILY_MESSAGES[dailyMessageIndex % DAILY_MESSAGES.length];
+  dailyMessageIndex++;
+  logger.info({ title: message.title, label }, "Sending scheduled broadcast");
+  const results = await broadcastToAllGroups(message.text);
+  const summary = formatBroadcastSummary(results);
+  logger.info({ summary }, "Broadcast complete");
+  if (adminChatId) {
+    await bot.sendMessage(
+      adminChatId,
+      `\u23F0 *${label} auto-broadcast sent*\n_${message.title}_\n\n${summary}`,
+      { parse_mode: "Markdown" }
+    );
+  }
+}
+
 function scheduleDailyBroadcast() {
-  cron.schedule("0 10 * * *", async () => {
-    const message = DAILY_MESSAGES[dailyMessageIndex % DAILY_MESSAGES.length];
-    dailyMessageIndex++;
-    logger.info({ title: message.title }, "Sending scheduled morning broadcast");
-    await broadcastToAllGroups(message.text);
-  });
-
-  cron.schedule("0 18 * * *", async () => {
-    const message = DAILY_MESSAGES[dailyMessageIndex % DAILY_MESSAGES.length];
-    dailyMessageIndex++;
-    logger.info({ title: message.title }, "Sending scheduled evening broadcast");
-    await broadcastToAllGroups(message.text);
-  });
-
+  cron.schedule("0 10 * * *", () => runScheduledBroadcast("Morning"));
+  cron.schedule("0 18 * * *", () => runScheduledBroadcast("Evening"));
   logger.info("Daily broadcast scheduler started (10:00 AM & 6:00 PM UTC)");
 }
 
@@ -188,6 +227,8 @@ function scheduleDailyBroadcast() {
 bot.onText(/\/start/, async (msg) => {
   const chatId = msg.chat.id;
   const firstName = msg.from?.first_name ?? "there";
+  // Track admin for delivery reports
+  if (!adminChatId) adminChatId = chatId;
   const text =
     `\u{1F916}\u26A1 *Welcome to Nexus Trade Bot, ${firstName}!*\n\n` +
     `I'm your 24/7 AI community assistant for *Nexus Trade* — the autonomous Solana trading bot powered by the *NEXUS ecosystem token*.\n\n` +
@@ -419,19 +460,21 @@ bot.onText(/\/listgroups/, async (msg) => {
 
 bot.onText(/\/broadcast (.+)/, async (msg, match) => {
   const chatId = msg.chat.id;
+  adminChatId = chatId;
   const text = match?.[1]?.trim();
   if (!text) {
     await bot.sendMessage(chatId, "Usage: /broadcast <your message>");
     return;
   }
-  const xStatus = isXEnabled() ? " + X (Twitter)" : "";
-  await bot.sendMessage(chatId, `\u{1F4E3} Sending broadcast to ${broadcastTargets.length} Telegram group(s)${xStatus}...`);
-  await broadcastToAllGroups(text);
-  await bot.sendMessage(chatId, `\u2705 Broadcast sent to Telegram${xStatus}!`);
+  const xStatus = isXEnabled() ? " + X" : "";
+  await bot.sendMessage(chatId, `\u{1F4E3} Sending to ${broadcastTargets.length} group(s)${xStatus}...`);
+  const results = await broadcastToAllGroups(text);
+  await bot.sendMessage(chatId, formatBroadcastSummary(results), { parse_mode: "Markdown" });
 });
 
 bot.onText(/\/sendphoto (.+)/, async (msg, match) => {
   const chatId = msg.chat.id;
+  adminChatId = chatId;
   const parts = match?.[1]?.trim().split(" ");
   const photoUrl = parts?.[0];
   const caption = parts?.slice(1).join(" ");
@@ -439,17 +482,14 @@ bot.onText(/\/sendphoto (.+)/, async (msg, match) => {
     await bot.sendMessage(chatId, "Usage: /sendphoto <image_url> <optional caption>");
     return;
   }
-  if (broadcastTargets.length === 0) {
-    await bot.sendMessage(chatId, "\u26A0\uFE0F No broadcast targets set. Use /addgroup first.");
-    return;
-  }
   await bot.sendMessage(chatId, `\u{1F4F8} Sending photo to ${broadcastTargets.length} group(s)...`);
-  await broadcastToAllGroups(caption ?? "", photoUrl, "photo");
-  await bot.sendMessage(chatId, "\u2705 Photo broadcast sent!");
+  const results = await broadcastToAllGroups(caption ?? "", photoUrl, "photo", true);
+  await bot.sendMessage(chatId, formatBroadcastSummary(results), { parse_mode: "Markdown" });
 });
 
 bot.onText(/\/sendvideo (.+)/, async (msg, match) => {
   const chatId = msg.chat.id;
+  adminChatId = chatId;
   const parts = match?.[1]?.trim().split(" ");
   const videoUrl = parts?.[0];
   const caption = parts?.slice(1).join(" ");
@@ -457,13 +497,9 @@ bot.onText(/\/sendvideo (.+)/, async (msg, match) => {
     await bot.sendMessage(chatId, "Usage: /sendvideo <video_url> <optional caption>");
     return;
   }
-  if (broadcastTargets.length === 0) {
-    await bot.sendMessage(chatId, "\u26A0\uFE0F No broadcast targets set. Use /addgroup first.");
-    return;
-  }
   await bot.sendMessage(chatId, `\u{1F3AC} Sending video to ${broadcastTargets.length} group(s)...`);
-  await broadcastToAllGroups(caption ?? "", videoUrl, "video");
-  await bot.sendMessage(chatId, "\u2705 Video broadcast sent!");
+  const results = await broadcastToAllGroups(caption ?? "", videoUrl, "video", true);
+  await bot.sendMessage(chatId, formatBroadcastSummary(results), { parse_mode: "Markdown" });
 });
 
 // Admin: /postx — post directly to X only, not Telegram groups

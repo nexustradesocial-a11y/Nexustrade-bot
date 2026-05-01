@@ -3,6 +3,7 @@ import OpenAI from "openai";
 import cron from "node-cron";
 import { logger } from "../lib/logger";
 import { NEXUS_TRADE_SYSTEM_PROMPT, DAILY_MESSAGES } from "./knowledge";
+import { postToX, isXEnabled } from "./xPoster";
 
 const token = process.env.TELEGRAM_BOT_TOKEN;
 const openaiBaseUrl = process.env.AI_INTEGRATIONS_OPENAI_BASE_URL;
@@ -117,20 +118,27 @@ async function sendVideoToChat(
 async function broadcastToAllGroups(
   text: string,
   mediaUrl?: string,
-  mediaType?: "photo" | "video"
+  mediaType?: "photo" | "video",
+  skipX = false
 ) {
+  // Post to Telegram groups
   if (broadcastTargets.length === 0) {
-    logger.info("No broadcast targets configured");
-    return;
-  }
-  for (const target of broadcastTargets) {
-    if (mediaUrl && mediaType === "photo") {
-      await sendPhotoToChat(target, mediaUrl, text);
-    } else if (mediaUrl && mediaType === "video") {
-      await sendVideoToChat(target, mediaUrl, text);
-    } else {
-      await sendToChat(target, text);
+    logger.info("No Telegram broadcast targets configured");
+  } else {
+    for (const target of broadcastTargets) {
+      if (mediaUrl && mediaType === "photo") {
+        await sendPhotoToChat(target, mediaUrl, text);
+      } else if (mediaUrl && mediaType === "video") {
+        await sendVideoToChat(target, mediaUrl, text);
+      } else {
+        await sendToChat(target, text);
+      }
     }
+  }
+
+  // Post to X as well (text only, no media URLs needed)
+  if (!skipX && isXEnabled()) {
+    await postToX(text);
   }
 }
 
@@ -388,13 +396,10 @@ bot.onText(/\/broadcast (.+)/, async (msg, match) => {
     await bot.sendMessage(chatId, "Usage: /broadcast <your message>");
     return;
   }
-  if (broadcastTargets.length === 0) {
-    await bot.sendMessage(chatId, "\u26A0\uFE0F No broadcast targets set. Use /addgroup first.");
-    return;
-  }
-  await bot.sendMessage(chatId, `\u{1F4E3} Sending broadcast to ${broadcastTargets.length} group(s)...`);
+  const xStatus = isXEnabled() ? " + X (Twitter)" : "";
+  await bot.sendMessage(chatId, `\u{1F4E3} Sending broadcast to ${broadcastTargets.length} Telegram group(s)${xStatus}...`);
   await broadcastToAllGroups(text);
-  await bot.sendMessage(chatId, "\u2705 Broadcast sent!");
+  await bot.sendMessage(chatId, `\u2705 Broadcast sent to Telegram${xStatus}!`);
 });
 
 bot.onText(/\/sendphoto (.+)/, async (msg, match) => {

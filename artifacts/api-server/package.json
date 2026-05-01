@@ -20,7 +20,8 @@
     "node-telegram-bot-api": "^0.67.0",
     "openai": "^6.35.0",
     "pino": "^9",
-    "pino-http": "^10"
+    "pino-http": "^10",
+    "twitter-api-v2": "^1.29.0"
   },
   "devDependencies": {
     "@types/cookie-parser": "^1.4.10",

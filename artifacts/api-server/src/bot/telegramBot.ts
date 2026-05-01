@@ -596,6 +596,108 @@ bot.onText(/\/postx (.+)/, async (msg, match) => {
   }
 });
 
+// ─── ANTI-SPAM PROTECTION ─────────────────────────────────────────────────────
+
+// Whitelisted domains that are always allowed
+const ALLOWED_DOMAINS = [
+  "t.me/nexustrade100x",
+  "x.com/nexustrade100x",
+  "twitter.com/nexustrade100x",
+  "tiktok.com/@nexus.trade4",
+  "nexustrade",
+];
+
+// Patterns that trigger spam detection
+const SPAM_PATTERNS = [
+  // External crypto project Telegram links
+  /t\.me\/(?!nexustrade100x)[a-zA-Z0-9_]{3,}/i,
+  // Suspicious promo phrases
+  /\b(pump|100x|1000x|gem|presale|pre-sale|ido|ico|airdrop|whitelist|free\s+token|guaranteed\s+profit|get\s+rich|moon\s+soon|next\s+100x|next\s+gem)\b/i,
+  // Referral / invite links
+  /\?start=[a-zA-Z0-9_-]+/i,
+  /\bref(erral)?\s*(code|link|id)?\s*[:=]?\s*[a-zA-Z0-9_-]+/i,
+  // Other blockchain project shills
+  /\b(join\s+us|don't\s+miss|don't miss|limited\s+spots|early\s+investors|invest\s+now|buy\s+now|last\s+chance)\b/i,
+];
+
+// Track warned users per chat to escalate on repeat offences
+const warnedUsers = new Map<string, number>(); // key: `${chatId}:${userId}`
+
+function isSpam(text: string): boolean {
+  const lower = text.toLowerCase();
+  // Allow if contains any whitelisted domain
+  if (ALLOWED_DOMAINS.some((d) => lower.includes(d.toLowerCase()))) return false;
+  return SPAM_PATTERNS.some((pattern) => pattern.test(text));
+}
+
+bot.on("message", async (msg) => {
+  if (!msg.text && !msg.caption) return;
+  if (!msg.from) return;
+  // Only enforce in groups/supergroups
+  if (msg.chat.type !== "group" && msg.chat.type !== "supergroup") return;
+
+  const text = msg.text ?? msg.caption ?? "";
+  const chatId = msg.chat.id;
+  const userId = msg.from.id;
+  const userName = msg.from.first_name ?? "User";
+
+  if (!isSpam(text)) return;
+
+  // Check if sender is an admin — never delete admin messages
+  try {
+    const member = await bot.getChatMember(chatId, userId);
+    if (member.status === "administrator" || member.status === "creator") return;
+  } catch {
+    // If we can't check, skip deletion to be safe
+    return;
+  }
+
+  // Delete the spam message
+  try {
+    await bot.deleteMessage(chatId, msg.message_id);
+    logger.info({ chatId, userId, text: text.slice(0, 80) }, "Spam message deleted");
+  } catch (err) {
+    logger.error({ err }, "Failed to delete spam message — ensure bot is admin with delete permission");
+    return;
+  }
+
+  // Track warnings
+  const key = `${chatId}:${userId}`;
+  const warnings = (warnedUsers.get(key) ?? 0) + 1;
+  warnedUsers.set(key, warnings);
+
+  if (warnings === 1) {
+    const warn =
+      `\u26A0\uFE0F *${userName}*, your message was removed.\n\n` +
+      `This community is for *Nexus Trade* discussion only. Promotions, shill links, and spam from other projects are not allowed.\n\n` +
+      `_Strike 1 of 2 — a second violation may result in removal._`;
+    const warnMsg = await bot.sendMessage(chatId, warn, { parse_mode: "Markdown" });
+    // Auto-delete the warning after 30 seconds to keep chat clean
+    setTimeout(async () => {
+      try { await bot.deleteMessage(chatId, warnMsg.message_id); } catch { /* ignore */ }
+    }, 30000);
+  } else {
+    // Second offence — kick the user
+    try {
+      await bot.banChatMember(chatId, userId);
+      // Unban immediately so they can rejoin (soft kick)
+      await bot.unbanChatMember(chatId, userId);
+      const kickMsg = await bot.sendMessage(
+        chatId,
+        `\u{1F6AB} *${userName}* was removed for repeated spam.\n\n_This group is for Nexus Trade discussion only._`,
+        { parse_mode: "Markdown" }
+      );
+      warnedUsers.delete(key);
+      setTimeout(async () => {
+        try { await bot.deleteMessage(chatId, kickMsg.message_id); } catch { /* ignore */ }
+      }, 30000);
+      logger.info({ chatId, userId }, "Spammer kicked from group");
+    } catch (err) {
+      logger.error({ err }, "Failed to kick spammer — ensure bot is admin with ban permission");
+    }
+  }
+});
+
 // ─── NEW MEMBER GREETING ──────────────────────────────────────────────────────
 
 bot.on("message", async (msg) => {

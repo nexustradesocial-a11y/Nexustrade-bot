@@ -200,6 +200,13 @@ bot.onText(/\/help/, async (msg) => {
     `/fees \u2014 Fee structure\n` +
     `/settings \u2014 Strategy settings & ranges\n` +
     `/links \u2014 Official links\n\n` +
+    `*Admin only:*\n` +
+    `/broadcast <msg> \u2014 Send to all groups + X\n` +
+    `/postx <msg> \u2014 Post to X only (275 char max)\n` +
+    `/sendphoto <url> <caption> \u2014 Photo to all groups\n` +
+    `/sendvideo <url> <caption> \u2014 Video to all groups\n` +
+    `/addgroup <id> \u2014 Add a broadcast group\n` +
+    `/listgroups \u2014 List broadcast groups\n\n` +
     `\u{1F4AC} Or just ask me anything in plain text!`;
   await bot.sendMessage(chatId, text, { parse_mode: "Markdown" });
 });
@@ -436,6 +443,31 @@ bot.onText(/\/sendvideo (.+)/, async (msg, match) => {
   await bot.sendMessage(chatId, `\u{1F3AC} Sending video to ${broadcastTargets.length} group(s)...`);
   await broadcastToAllGroups(caption ?? "", videoUrl, "video");
   await bot.sendMessage(chatId, "\u2705 Video broadcast sent!");
+});
+
+// Admin: /postx — post directly to X only, not Telegram groups
+bot.onText(/\/postx (.+)/, async (msg, match) => {
+  const chatId = msg.chat.id;
+  const text = match?.[1]?.trim();
+  if (!text) {
+    await bot.sendMessage(chatId, "Usage: /postx <your tweet>\n\nMax 275 characters. Posts to X only, not Telegram groups.");
+    return;
+  }
+  if (!isXEnabled()) {
+    await bot.sendMessage(chatId, "\u26A0\uFE0F X posting is not configured.");
+    return;
+  }
+  if (text.length > 275) {
+    await bot.sendMessage(chatId, `\u26A0\uFE0F Your message is ${text.length} characters. X limit is 275. Please shorten it.`);
+    return;
+  }
+  await bot.sendMessage(chatId, "\u{1F426} Posting to X...");
+  const success = await postToX(text);
+  if (success) {
+    await bot.sendMessage(chatId, "\u2705 Posted to X successfully!");
+  } else {
+    await bot.sendMessage(chatId, "\u274C Failed to post to X. Check your API credentials and try again.");
+  }
 });
 
 // ─── AI FALLBACK — handle all non-command text ────────────────────────────────

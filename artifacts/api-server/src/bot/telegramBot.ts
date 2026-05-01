@@ -268,7 +268,9 @@ bot.onText(/\/help/, async (msg) => {
     `/sendphoto <url> <caption> \u2014 Photo to all groups\n` +
     `/sendvideo <url> <caption> \u2014 Video to all groups\n` +
     `/addgroup <id> \u2014 Add a broadcast group\n` +
-    `/listgroups \u2014 List broadcast groups\n\n` +
+    `/removegroup <id> \u2014 Remove a specific group\n` +
+    `/removefailed \u2014 Auto-detect & remove all unreachable groups\n` +
+    `/listgroups \u2014 List all broadcast groups\n\n` +
     `\u{1F4AC} Or just ask me anything in plain text!`;
   await bot.sendMessage(chatId, text, { parse_mode: "Markdown" });
 });
@@ -439,6 +441,73 @@ bot.onText(/\/addgroup (.+)/, async (msg, match) => {
       { parse_mode: "Markdown" }
     );
   }
+});
+
+bot.onText(/\/removegroup (.+)/, async (msg, match) => {
+  const chatId = msg.chat.id;
+  const groupId = match?.[1]?.trim();
+  if (!groupId) {
+    await bot.sendMessage(chatId, "Usage: /removegroup <group_id_or_@username>");
+    return;
+  }
+  const target: string | number = isNaN(Number(groupId)) ? groupId : Number(groupId);
+  const index = broadcastTargets.indexOf(target);
+  if (index !== -1) {
+    broadcastTargets.splice(index, 1);
+    await bot.sendMessage(
+      chatId,
+      `\u2705 Removed \`${groupId}\` from broadcast targets.\n\nRemaining targets: ${broadcastTargets.length}`,
+      { parse_mode: "Markdown" }
+    );
+    logger.info({ target }, "Broadcast target removed");
+  } else {
+    await bot.sendMessage(
+      chatId,
+      `\u26A0\uFE0F \`${groupId}\` was not found in the broadcast list.`,
+      { parse_mode: "Markdown" }
+    );
+  }
+});
+
+bot.onText(/\/removefailed/, async (msg) => {
+  const chatId = msg.chat.id;
+  adminChatId = chatId;
+
+  if (broadcastTargets.length === 0) {
+    await bot.sendMessage(chatId, "No broadcast targets configured.");
+    return;
+  }
+
+  await bot.sendMessage(chatId, `\u{1F50D} Testing all ${broadcastTargets.length} groups to find failed ones...`);
+
+  const failed: (string | number)[] = [];
+  const testMsg = "\u{1F916} Nexus Trade bot connectivity check\u2026";
+
+  for (const target of [...broadcastTargets]) {
+    try {
+      await bot.sendMessage(target, testMsg);
+    } catch {
+      failed.push(target);
+    }
+  }
+
+  if (failed.length === 0) {
+    await bot.sendMessage(chatId, "\u2705 All groups are reachable! No failed targets to remove.");
+    return;
+  }
+
+  for (const f of failed) {
+    const idx = broadcastTargets.indexOf(f);
+    if (idx !== -1) broadcastTargets.splice(idx, 1);
+  }
+
+  const list = failed.map((t) => `\u2022 \`${t}\``).join("\n");
+  await bot.sendMessage(
+    chatId,
+    `\u{1F9F9} *Removed ${failed.length} unreachable group(s):*\n\n${list}\n\nRemaining targets: ${broadcastTargets.length}`,
+    { parse_mode: "Markdown" }
+  );
+  logger.info({ removed: failed }, "Removed failed broadcast targets");
 });
 
 bot.onText(/\/listgroups/, async (msg) => {

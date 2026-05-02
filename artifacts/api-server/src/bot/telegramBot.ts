@@ -76,7 +76,7 @@ async function getAIResponse(chatId: number, userMessage: string): Promise<strin
 
   try {
     const response = await openai.chat.completions.create({
-      model: "gpt-5-mini",
+      model: process.env.AI_MODEL || "llama-3.3-70b-versatile",
       max_completion_tokens: 1024,
       messages: [
         { role: "system", content: NEXUS_TRADE_SYSTEM_PROMPT },

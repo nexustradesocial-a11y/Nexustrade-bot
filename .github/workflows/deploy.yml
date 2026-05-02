@@ -16,6 +16,11 @@ jobs:
       - name: Install flyctl
         uses: superfly/flyctl-actions/setup-flyctl@master
 
+      - name: Create Fly.io app if it doesn't exist
+        run: flyctl apps create nexus-trade-bot --org personal || true
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+
       - name: Set Fly.io secrets
         run: |
           flyctl secrets set \
@@ -25,11 +30,12 @@ jobs:
             X_ACCESS_TOKEN="${{ secrets.X_ACCESS_TOKEN }}" \
             X_ACCESS_TOKEN_SECRET="${{ secrets.X_ACCESS_TOKEN_SECRET }}" \
             AI_INTEGRATIONS_OPENAI_BASE_URL="${{ secrets.AI_INTEGRATIONS_OPENAI_BASE_URL }}" \
-            AI_INTEGRATIONS_OPENAI_API_KEY="${{ secrets.AI_INTEGRATIONS_OPENAI_API_KEY }}"
+            AI_INTEGRATIONS_OPENAI_API_KEY="${{ secrets.AI_INTEGRATIONS_OPENAI_API_KEY }}" \
+            --app nexus-trade-bot
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
 
       - name: Deploy to Fly.io
-        run: flyctl deploy --remote-only
+        run: flyctl deploy --remote-only --app nexus-trade-bot
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
